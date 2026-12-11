@@ -1,0 +1,74 @@
+name: Build NexDownload Pro for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install aria2 and Inno Setup
+        shell: pwsh
+        run: |
+          choco install aria2 innosetup -y --no-progress
+          $aria = (Get-Command aria2c.exe).Source
+          Copy-Item $aria "app\aria2c.exe" -Force
+          Write-Host "Bundled aria2 from $aria"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build one-file Windows executable
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name NexDownloadPro --paths app --add-binary "app\aria2c.exe;." app\main.py
+          if (!(Test-Path "dist\NexDownloadPro.exe")) { throw "EXE build failed" }
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          & $iscc "NexDownloadPro.iss"
+          if (!(Test-Path "release\NexDownloadPro-Setup-x64.exe")) { throw "Installer build failed" }
+
+      - name: Package Chrome extension
+        shell: pwsh
+        run: |
+          Compress-Archive -Path extension\* -DestinationPath release\NexDownloadPro-Chrome-Extension.zip -Force
+          Compress-Archive -Path README.md,LICENSE -DestinationPath release\NexDownloadPro-Docs.zip -Force
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexDownloadPro-Windows-Release
+          path: |
+            release\NexDownloadPro-Setup-x64.exe
+            release\NexDownloadPro-Chrome-Extension.zip
+            dist\NexDownloadPro.exe
+
+      - name: Publish GitHub release on version tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/NexDownloadPro-Setup-x64.exe
+            release/NexDownloadPro-Chrome-Extension.zip
+            dist/NexDownloadPro.exe
