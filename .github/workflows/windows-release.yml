@@ -18,13 +18,24 @@ jobs:
         with:
           python-version: "3.11"
 
+    
       - name: Install aria2 and Inno Setup
         shell: pwsh
         run: |
           choco install aria2 innosetup -y --no-progress
-          $aria = (Get-Command aria2c.exe).Source
-          Copy-Item $aria "app\aria2c.exe" -Force
-          Write-Host "Bundled aria2 from $aria"
+
+          $ariaRoot = Join-Path $env:ChocolateyInstall "lib\aria2"
+          $ariaFile = Get-ChildItem $ariaRoot -Filter aria2c.exe -File -Recurse | Select-Object -First 1
+
+          if (!$ariaFile) { throw "Real aria2c.exe not found" }
+
+          New-Item -ItemType Directory -Force -Path "app\aria-runtime" | Out-Null
+          Copy-Item "$($ariaFile.DirectoryName)\*" "app\aria-runtime\" -Recurse -Force
+
+          if (!(Test-Path "app\aria-runtime\aria2c.exe")) {
+            throw "aria2 runtime copy failed"
+          }
+
 
       - name: Install Python dependencies
         run: |
