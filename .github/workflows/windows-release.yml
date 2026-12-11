@@ -1,3 +1,4 @@
+
 name: Build NexDownload Pro for Windows
 
 on:
@@ -9,6 +10,7 @@ on:
 jobs:
   windows-release:
     runs-on: windows-latest
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -18,7 +20,6 @@ jobs:
         with:
           python-version: "3.11"
 
-    
       - name: Install aria2 and Inno Setup
         shell: pwsh
         run: |
@@ -27,7 +28,9 @@ jobs:
           $ariaRoot = Join-Path $env:ChocolateyInstall "lib\aria2"
           $ariaFile = Get-ChildItem $ariaRoot -Filter aria2c.exe -File -Recurse | Select-Object -First 1
 
-          if (!$ariaFile) { throw "Real aria2c.exe not found" }
+          if (!$ariaFile) {
+            throw "Real aria2c.exe not found"
+          }
 
           New-Item -ItemType Directory -Force -Path "app\aria-runtime" | Out-Null
           Copy-Item "$($ariaFile.DirectoryName)\*" "app\aria-runtime\" -Recurse -Force
@@ -36,6 +39,7 @@ jobs:
             throw "aria2 runtime copy failed"
           }
 
+          & "app\aria-runtime\aria2c.exe" --version
 
       - name: Install Python dependencies
         run: |
@@ -49,16 +53,26 @@ jobs:
       - name: Build one-file Windows executable
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name NexDownloadPro --paths app --add-binary "app\aria2c.exe;." app\main.py
-          if (!(Test-Path "dist\NexDownloadPro.exe")) { throw "EXE build failed" }
+          pyinstaller --noconfirm --clean --onefile --windowed --name NexDownloadPro --paths app --add-data "app\aria-runtime;aria-runtime" app\main.py
+
+          if (!(Test-Path "dist\NexDownloadPro.exe")) {
+            throw "EXE build failed"
+          }
 
       - name: Build Windows installer
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (!(Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+
+          if (!(Test-Path $iscc)) {
+            $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          }
+
           & $iscc "NexDownloadPro.iss"
-          if (!(Test-Path "release\NexDownloadPro-Setup-x64.exe")) { throw "Installer build failed" }
+
+          if (!(Test-Path "release\NexDownloadPro-Setup-x64.exe")) {
+            throw "Installer build failed"
+          }
 
       - name: Package Chrome extension
         shell: pwsh
